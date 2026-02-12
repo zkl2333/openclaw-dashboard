@@ -4,6 +4,8 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const express = require('express');
 const WebSocket = require('ws');
 
@@ -32,15 +34,23 @@ const CLIENT_VERSION = `dashboard-mvp/${process.env.npm_package_version || 'dev'
 const CLIENT_DISPLAY_NAME = 'OpenClaw Dashboard';
 const CLIENT_INSTANCE_ID = crypto.randomUUID();
 
-const METHODS = [
-  'health',
-  'status',
-  'channels.status',
-  'usage.status',
-  'cron.status',
-  'node.list',
-  'logs.tail',
+const METHOD_CALLS = [
+  { key: 'health', method: 'health' },
+  { key: 'status', method: 'status' },
+  { key: 'agents.list', method: 'agents.list' },
+  { key: 'channels.status', method: 'channels.status' },
+  { key: 'usage.status', method: 'usage.status' },
+  { key: 'models.list', method: 'models.list' },
+  { key: 'cron.status', method: 'cron.status' },
+  { key: 'cron.list', method: 'cron.list', params: { includeDisabled: true } },
+  { key: 'node.list', method: 'node.list' },
+  { key: 'logs.tail', method: 'logs.tail' },
 ];
+
+const OPTIONAL_METHODS = new Set(['agents.list', 'cron.list', 'models.list']);
+const LOCAL_MODELS_REFRESH_MS = 60 * 1000;
+const LOCAL_MODELS_TIMEOUT_MS = 5000;
+const execFileAsync = promisify(execFile);
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 function nowIso() {
@@ -146,6 +156,151 @@ function applyConfigUpdate(current, body) {
   }
 
   return { next };
+}
+
+function parseModelProvider(modelId) {
+  if (typeof modelId !== 'string') return '';
+  const value = modelId.trim();
+  if (!value) return '';
+  const index = value.indexOf('/');
+  if (index <= 0) return '';
+  return value.slice(0, index);
+}
+
+function compactLocalModelsStatus(raw) {
+  const auth = raw && typeof raw === 'object' ? raw.auth : null;
+  const authProviders = Array.isArray(auth?.providers) ? auth.providers : [];
+  const oauthProviders = Array.isArray(auth?.oauth?.providers) ? auth.oauth.providers : [];
+  const missingProvidersInUse = Array.isArray(auth?.missingProvidersInUse) ? auth.missingProvidersInUse : [];
+
+  const oauthByProvider = new Map();
+  oauthProviders.forEach((item) => {
+    if (!item || typeof item !== 'object' || typeof item.provider !== 'string') return;
+    oauthByProvider.set(item.provider, item);
+  });
+
+  const providers = [];
+  const seen = new Set();
+
+  authProviders.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const provider = typeof item.provider === 'string' ? item.provider.trim() : '';
+    if (!provider) return;
+
+    const profile = item.profiles && typeof item.profiles === 'object' ? item.profiles : {};
+    const oauth = oauthByProvider.get(provider);
+    const entry = {
+      provider,
+      configured: true,
+      profileCount: Number(profile.count) || 0,
+      oauthStatus: typeof oauth?.status === 'string' ? oauth.status : null,
+      remainingMs: Number.isFinite(Number(oauth?.remainingMs)) ? Number(oauth.remainingMs) : null,
+      expiresAt: Number.isFinite(Number(oauth?.expiresAt)) ? Number(oauth.expiresAt) : null,
+      source: item.effective?.detail || item.effective?.kind || null,
+    };
+    providers.push(entry);
+    seen.add(provider);
+  });
+
+  const defaultProvider = parseModelProvider(raw?.resolvedDefault || raw?.defaultModel);
+  if (defaultProvider && !seen.has(defaultProvider)) {
+    providers.push({
+      provider: defaultProvider,
+      configured: false,
+      profileCount: 0,
+      oauthStatus: null,
+      remainingMs: null,
+      expiresAt: null,
+      source: 'models',
+    });
+  }
+
+  missingProvidersInUse.forEach((providerRaw) => {
+    const provider = typeof providerRaw === 'string' ? providerRaw.trim() : '';
+    if (!provider || seen.has(provider)) return;
+    providers.push({
+      provider,
+      configured: false,
+      profileCount: 0,
+      oauthStatus: 'missing',
+      remainingMs: null,
+      expiresAt: null,
+      source: 'missingProvidersInUse',
+    });
+    seen.add(provider);
+  });
+
+  return {
+    updatedAt: Date.now(),
+    defaultModel: typeof raw?.defaultModel === 'string' ? raw.defaultModel : null,
+    resolvedDefault: typeof raw?.resolvedDefault === 'string' ? raw.resolvedDefault : null,
+    providers,
+  };
+}
+
+let localModelsCache = {
+  loadedAt: 0,
+  data: null,
+  error: null,
+  resolvedBin: null,
+};
+
+function getOpenClawBinCandidates() {
+  const homeBin = path.join(os.homedir(), '.npm-global', 'bin', 'openclaw');
+  const envBin = process.env.OPENCLAW_BIN;
+  const candidates = [];
+  const push = (value) => {
+    if (typeof value !== 'string') return;
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (!candidates.includes(trimmed)) candidates.push(trimmed);
+  };
+
+  push(localModelsCache.resolvedBin);
+  push(envBin);
+  push('openclaw');
+  push(homeBin);
+  return candidates;
+}
+
+async function readLocalModelsStatus() {
+  const age = Date.now() - localModelsCache.loadedAt;
+  if (age >= 0 && age < LOCAL_MODELS_REFRESH_MS) {
+    return localModelsCache.data;
+  }
+
+  const candidates = getOpenClawBinCandidates();
+  let lastErr = null;
+
+  for (const bin of candidates) {
+    try {
+      const { stdout } = await execFileAsync(bin, ['models', 'status', '--json'], {
+        timeout: LOCAL_MODELS_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
+      });
+      const trimmed = String(stdout || '').trim();
+      const jsonStart = trimmed.indexOf('{');
+      const payload = jsonStart >= 0 ? JSON.parse(trimmed.slice(jsonStart)) : null;
+      const compact = compactLocalModelsStatus(payload || {});
+      localModelsCache = {
+        loadedAt: Date.now(),
+        data: compact,
+        error: null,
+        resolvedBin: bin,
+      };
+      return compact;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  localModelsCache = {
+    loadedAt: Date.now(),
+    data: null,
+    error: lastErr ? String(lastErr.message || lastErr) : 'openclaw models status failed',
+    resolvedBin: localModelsCache.resolvedBin,
+  };
+  return null;
 }
 
 function base64UrlEncode(buf) {
@@ -702,13 +857,24 @@ async function pollGateway() {
     await gateway.connect();
     snapshot.connection.state = 'ready';
 
-    for (const method of METHODS) {
+    for (const call of METHOD_CALLS) {
       try {
-        snapshot.data[method] = await gateway.request(method);
+        snapshot.data[call.key] = await gateway.request(call.method, call.params || {});
       } catch (err) {
-        snapshot.errors[method] = err?.message || String(err);
+        const message = err?.message || String(err);
+        if (OPTIONAL_METHODS.has(call.key) && /unknown method|method not found/i.test(message)) {
+          continue;
+        }
+        snapshot.errors[call.key] = message;
       }
     }
+
+    try {
+      const localModels = await readLocalModelsStatus();
+      if (localModels) {
+        snapshot.data['models.auth'] = localModels;
+      }
+    } catch {}
   } catch (err) {
     snapshot.connection.state = 'error';
     snapshot.connection.lastError = err?.message || String(err);

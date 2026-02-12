@@ -9,6 +9,7 @@ A status-focused dashboard for OpenClaw Gateway, with an Express backend and a V
 - **LAN accessible**: Binds to `0.0.0.0` and runs on configurable port.
 - **Modern frontend stack**: Vite + React + Tailwind CSS + shadcn/ui.
 - **Configurable**: Gateway URL/token/password can be updated from UI (`/api/config`).
+- **Provider + Agent visibility**: Includes AI provider health/usage, local provider auth summary (e.g. CPA), and Agent activity/status panels.
 
 ## Requirements
 
@@ -58,6 +59,7 @@ curl http://192.168.31.32:8787/api/snapshot
 | `GATEWAY_URL` | `ws://127.0.0.1:18789` | OpenClaw Gateway WebSocket URL |
 | `GATEWAY_TOKEN` | empty string | Gateway auth token (startup default, can be changed from UI) |
 | `GATEWAY_PASSWORD` | empty string | Gateway password (if password auth mode is enabled) |
+| `OPENCLAW_BIN` | `openclaw` | Optional path to OpenClaw CLI for local provider auth snapshot (`models status --json`) |
 
 ## Architecture
 
@@ -110,9 +112,11 @@ curl http://192.168.31.32:8787/api/snapshot
 |--------|-------------|
 | `health` | Gateway health status |
 | `status` | General gateway status |
+| `agents.list` | Agent list/basic metadata |
 | `channels.status` | Channel/communication status |
 | `usage.status` | Usage statistics |
 | `cron.status` | Cron job status |
+| `cron.list` | Cron job list (including enabled/disabled) |
 | `node.list` | List of paired nodes |
 | `logs.tail` | Recent log entries |
 
