@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 212 100% 98%;
+    --foreground: 223 34% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 223 34% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 223 34% 15%;
+
+    --primary: 218 94% 56%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 211 62% 95%;
+    --secondary-foreground: 223 34% 15%;
+
+    --muted: 215 36% 95%;
+    --muted-foreground: 217 22% 45%;
+
+    --accent: 191 86% 92%;
+    --accent-foreground: 220 56% 20%;
+
+    --destructive: 0 75% 56%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214 39% 87%;
+    --input: 214 39% 87%;
+    --ring: 218 94% 56%;
+
+    --radius: 0.85rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+}
+
+.dashboard-bg {
+  background-image: theme('backgroundImage.mesh');
+}
+
+.metric-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(241, 247, 255, 0.92));
+}

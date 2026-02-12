@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenClaw 指挥仪表盘</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --bg-accent: #e8f0ff;
+      --text: #122036;
+      --muted: #5a6b84;
+      --card: rgba(255, 255, 255, 0.86);
+      --card-border: rgba(23, 44, 79, 0.08);
+      --ok: #0f9d78;
+      --warn: #de8b12;
+      --err: #d93025;
+      --brand: #1b67ff;
+      --brand-2: #00a7c8;
+      --shadow: 0 14px 35px rgba(25, 50, 90, 0.12);
+      --radius: 18px;
+      --font-ui: "Avenir Next", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "Menlo", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: var(--font-ui);
+      color: var(--text);
+      background:
+        radial-gradient(1200px 520px at -10% -20%, #dbe8ff 0%, transparent 70%),
+        radial-gradient(900px 460px at 110% -15%, #d7fff8 0%, transparent 70%),
+        linear-gradient(165deg, var(--bg) 0%, var(--bg-accent) 100%);
+      padding: 22px;
+      overflow-x: hidden;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      width: 320px;
+      height: 320px;
+      border-radius: 999px;
+      filter: blur(60px);
+      z-index: -1;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    body::before {
+      background: #c7edff;
+      top: -120px;
+      right: -90px;
+    }
+
+    body::after {
+      background: #d9ffe0;
+      bottom: -140px;
+      left: -80px;
+    }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+      animation: fadeUp 520ms ease;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    header.panel {
+      padding: 18px 20px;
+      display: grid;
+      gap: 14px;
+      background: linear-gradient(120deg, rgba(27, 103, 255, 0.92), rgba(0, 167, 200, 0.92));
+      color: #fff;
+      border: none;
+    }
+
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 750;
+      letter-spacing: 0.3px;
+    }
+
+    .subtitle {
+      opacity: 0.9;
+      font-size: 14px;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      min-width: 120px;
+      justify-content: center;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.22);
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn,
+    .select,
+    .input {
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-family: var(--font-ui);
+    }
+
+    .btn {
+      cursor: pointer;
+      font-weight: 700;
+      transition: transform 120ms ease, background 120ms ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn:disabled {
+      opacity: 0.65;
+      cursor: default;
+      transform: none;
+    }
+
+    .select,
+    .input {
+      color: #fff;
+      outline: none;
+    }
+
+    .select option {
+      color: #15223a;
+      background: #fff;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      opacity: 0.92;
+    }
+
+    .kpi-grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(6, minmax(150px, 1fr));
+    }
+
+    .kpi {
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--card-border);
+      background: linear-gradient(155deg, #ffffff, #f5f9ff);
+      min-height: 108px;
+      display: grid;
+      align-content: space-between;
+      animation: popIn 360ms ease both;
+    }
+
+    .kpi:nth-child(2) { animation-delay: 35ms; }
+    .kpi:nth-child(3) { animation-delay: 70ms; }
+    .kpi:nth-child(4) { animation-delay: 105ms; }
+    .kpi:nth-child(5) { animation-delay: 140ms; }
+    .kpi:nth-child(6) { animation-delay: 175ms; }
+
+    .kpi-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.2px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .kpi.ok .kpi-value { color: var(--ok); }
+    .kpi.warn .kpi-value { color: var(--warn); }
+    .kpi.err .kpi-value { color: var(--err); }
+
+    .main-grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: 1.2fr 0.8fr;
+    }
+
+    .section {
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: #183159;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-sub {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      border-radius: 12px;
+      border: 1px solid #e0e9f5;
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 620px;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #edf2fa;
+      vertical-align: middle;
+    }
+
+    th {
+      color: #5a6b84;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: #f8fbff;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill.ok { color: #056d54; background: #d9fff1; }
+    .pill.warn { color: #8f5600; background: #fff3d8; }
+    .pill.err { color: #8d1d16; background: #ffe0de; }
+    .pill.mute { color: #5a6b84; background: #edf2fa; }
+
+    .log-box {
+      border-radius: 12px;
+      border: 1px solid #dbe6f6;
+      background: #0e1624;
+      color: #d7e8ff;
+      font-family: var(--font-mono);
+      padding: 12px;
+      min-height: 260px;
+      max-height: 360px;
+      overflow: auto;
+      line-height: 1.5;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .empty {
+      border: 1px dashed #d8e3f2;
+      border-radius: 12px;
+      padding: 18px;
+      color: var(--muted);
+      background: #fbfdff;
+      font-size: 13px;
+    }
+
+    .cron-grid {
+      display: grid;
+      gap: 10px;
+    }
+
+    .cron-item {
+      border: 1px solid #e1e9f6;
+      border-radius: 12px;
+      padding: 12px;
+      background: #fff;
+      display: grid;
+      gap: 8px;
+    }
+
+    .cron-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .cron-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .field input[type="text"],
+    .field input[type="password"] {
+      border: 1px solid #cedaf0;
+      background: #fff;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(27, 103, 255, 0.15);
+    }
+
+    .field-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      background: linear-gradient(120deg, var(--brand), var(--brand-2));
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.68;
+      cursor: default;
+    }
+
+    .ghost-btn {
+      border: 1px solid #cedaf0;
+      border-radius: 10px;
+      padding: 9px 13px;
+      background: #fff;
+      color: #2b4875;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .status-note {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .status-note.ok { color: var(--ok); }
+    .status-note.err { color: var(--err); }
+
+    details.debug {
+      border: 1px dashed #cedaf0;
+      border-radius: 12px;
+      background: #fff;
+      padding: 10px 12px;
+    }
+
+    details.debug > summary {
+      cursor: pointer;
+      color: #36598d;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    details.debug pre {
+      margin-top: 10px;
+      background: #0e1624;
+      color: #d7e8ff;
+      border-radius: 10px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      overflow: auto;
+      max-height: 260px;
+      font-size: 12px;
+    }
+
+    .hidden { display: none !important; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(6px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (max-width: 1220px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, minmax(150px, 1fr));
+      }
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      body {
+        padding: 12px;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(130px, 1fr));
+      }
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+      .controls {
+        width: 100%;
+      }
+      .btn,
+      .select,
+      .input {
+        width: 100%;
+      }
+      .top-row {
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="panel">
+      <div class="top-row">
+        <div>
+          <h1>OpenClaw 指挥仪表盘</h1>
+          <div class="subtitle">一眼看懂网关、节点、通道与任务状态</div>
+        </div>
+        <div class="controls">
+          <span id="connBadge" class="status-chip"><span class="dot"></span><span id="connBadgeText">连接中</span></span>
+          <button id="refreshNow" class="btn" type="button">立即刷新</button>
+          <select id="refreshInterval" class="select" aria-label="刷新间隔">
+            <option value="3000">3 秒</option>
+            <option value="5000" selected>5 秒</option>
+            <option value="10000">10 秒</option>
+            <option value="30000">30 秒</option>
+          </select>
+          <button id="toggleAuto" class="btn" type="button">自动刷新：开</button>
+        </div>
+      </div>
+      <div class="meta-row">
+        <div id="lastUpdate">最近更新：--</div>
+        <div id="gatewayMeta">网关地址：--</div>
+      </div>
+    </header>
+
+    <section class="panel section">
+      <div class="section-title">运行概览</div>
+      <div class="kpi-grid">
+        <div id="kpiConn" class="kpi mute">
+          <div class="kpi-label">网关连接</div>
+          <div class="kpi-value" id="kpiConnValue">--</div>
+          <div class="kpi-sub" id="kpiConnSub">等待数据</div>
+        </div>
+        <div id="kpiMethods" class="kpi mute">
+          <div class="kpi-label">方法成功率</div>
+          <div class="kpi-value" id="kpiMethodsValue">--</div>
+          <div class="kpi-sub" id="kpiMethodsSub">等待数据</div>
+        </div>
+        <div id="kpiNodes" class="kpi mute">
+          <div class="kpi-label">在线节点</div>
+          <div class="kpi-value" id="kpiNodesValue">--</div>
+          <div class="kpi-sub" id="kpiNodesSub">等待数据</div>
+        </div>
+        <div id="kpiChannels" class="kpi mute">
+          <div class="kpi-label">在线通道账号</div>
+          <div class="kpi-value" id="kpiChannelsValue">--</div>
+          <div class="kpi-sub" id="kpiChannelsSub">等待数据</div>
+        </div>
+        <div id="kpiCron" class="kpi mute">
+          <div class="kpi-label">定时任务</div>
+          <div class="kpi-value" id="kpiCronValue">--</div>
+          <div class="kpi-sub" id="kpiCronSub">等待数据</div>
+        </div>
+        <div id="kpiErrors" class="kpi mute">
+          <div class="kpi-label">当前错误</div>
+          <div class="kpi-value" id="kpiErrorsValue">--</div>
+          <div class="kpi-sub" id="kpiErrorsSub">等待数据</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <section class="panel section">
+        <div>
+          <div class="section-title">通道账号状态</div>
+          <div class="section-sub">展示 `channels.status` 中的账号连接与健康情况</div>
+        </div>
+        <div id="channelsTableWrap" class="table-wrap"></div>
+      </section>
+
+      <section class="panel section">
+        <div>
+          <div class="section-title">节点列表</div>
+          <div class="section-sub">展示 `node.list` 返回的节点信息</div>
+        </div>
+        <div id="nodesTableWrap" class="table-wrap"></div>
+      </section>
+    </div>
+
+    <div class="main-grid">
+      <section class="panel section">
+        <div>
+          <div class="section-title">定时任务</div>
+          <div class="section-sub">展示 `cron.status` 中可识别任务</div>
+        </div>
+        <div id="cronList" class="cron-grid"></div>
+      </section>
+
+      <section class="panel section">
+        <div>
+          <div class="section-title">最新日志</div>
+          <div class="section-sub">展示 `logs.tail` 最近日志片段</div>
+        </div>
+        <div id="logsBox" class="log-box">等待日志...</div>
+      </section>
+    </div>
+
+    <section class="panel section">
+      <div class="section-title">连接设置</div>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="gatewayUrlInput">网关地址</label>
+          <input id="gatewayUrlInput" type="text" placeholder="ws://127.0.0.1:18789" />
+        </div>
+        <div class="field">
+          <label for="gatewayTokenInput">网关令牌（可选）</label>
+          <input id="gatewayTokenInput" type="password" placeholder="留空保留当前值" />
+        </div>
+        <div class="field">
+          <label for="gatewayPasswordInput">网关密码（可选）</label>
+          <input id="gatewayPasswordInput" type="password" placeholder="留空保留当前值" />
+        </div>
+        <div class="field">
+          <label>认证选项</label>
+          <div class="field-check"><input id="forceDeviceAuth" type="checkbox" /> 强制设备认证</div>
+          <div class="field-check"><input id="clearToken" type="checkbox" /> 清除已保存令牌</div>
+          <div class="field-check"><input id="clearPassword" type="checkbox" /> 清除已保存密码</div>
+          <div class="hint" id="credentialHint">令牌：--，密码：--</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="saveConfigBtn" class="action-btn" type="button">保存并重连</button>
+        <button id="reloadConfigBtn" class="ghost-btn" type="button">重新读取配置</button>
+        <span id="saveStatus" class="status-note">未保存</span>
+      </div>
+      <div class="hint">配置文件路径：`~/.openclaw-dashboard-mvp/dashboard-config.json`</div>
+    </section>
+
+    <section class="panel section">
+      <div class="section-title">错误与调试</div>
+      <div id="errorBox" class="empty">当前没有错误。</div>
+      <details class="debug">
+        <summary>查看原始快照 JSON</summary>
+        <pre id="rawJson">{}</pre>
+      </details>
+    </section>
+  </div>
+
+  <script>
+    const API_SNAPSHOT = '/api/snapshot';
+    const API_CONFIG = '/api/config';
+
+    const METHOD_KEYS = ['health', 'status', 'channels.status', 'usage.status', 'cron.status', 'node.list', 'logs.tail'];
+
+    const state = {
+      snapshot: null,
+      config: null,
+      timer: null,
+      refreshMs: 5000,
+      autoRefresh: true,
+    };
+
+    function $(id) {
+      return document.getElementById(id);
+    }
+
+    function fmtTs(ts) {
+      if (!ts) return '--';
+      const date = new Date(ts);
+      if (Number.isNaN(date.getTime())) return String(ts);
+      return date.toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+    }
+
+    function ago(ts) {
+      if (!ts) return '--';
+      const value = Number(ts);
+      const ms = Number.isFinite(value) ? value : new Date(ts).getTime();
+      if (!Number.isFinite(ms)) return '--';
+      const diff = Date.now() - ms;
+      if (diff < 0) return '刚刚';
+      const sec = Math.floor(diff / 1000);
+      if (sec < 60) return sec + ' 秒前';
+      const min = Math.floor(sec / 60);
+      if (min < 60) return min + ' 分钟前';
+      const hour = Math.floor(min / 60);
+      if (hour < 24) return hour + ' 小时前';
+      const day = Math.floor(hour / 24);
+      return day + ' 天前';
+    }
+
+    function statusTone(flag, unknown = 'mute') {
+      if (flag === true) return 'ok';
+      if (flag === false) return 'err';
+      return unknown;
+    }
+
+    function textForConnection(stateName) {
+      if (stateName === 'ready' || stateName === 'connected') return '已连接';
+      if (stateName === 'connecting') return '连接中';
+      if (stateName === 'disconnected') return '未连接';
+      return '异常';
+    }
+
+    function normalizeNodes(snapshot) {
+      const raw = snapshot?.data?.['node.list'];
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(raw?.nodes)) return raw.nodes;
+      return [];
+    }
+
+    function normalizeChannelAccounts(snapshot) {
+      const list = [];
+      const raw = snapshot?.data?.['channels.status']?.channelAccounts;
+      if (!raw || typeof raw !== 'object') return list;
+      for (const [channel, accounts] of Object.entries(raw)) {
+        if (!Array.isArray(accounts)) continue;
+        for (const item of accounts) {
+          list.push({ channel, ...(item || {}) });
+        }
+      }
+      return list;
+    }
+
+    function normalizeCronJobs(snapshot) {
+      const raw = snapshot?.data?.['cron.status'];
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(raw?.jobs)) return raw.jobs;
+      if (Array.isArray(raw?.items)) return raw.items;
+      if (raw && typeof raw === 'object') {
+        const guessed = [];
+        for (const [key, value] of Object.entries(raw)) {
+          if (value && typeof value === 'object' && ('schedule' in value || 'nextRunAt' in value || 'enabled' in value)) {
+            guessed.push({ id: key, ...value });
+          }
+        }
+        return guessed;
+      }
+      return [];
+    }
+
+    function normalizeLogs(snapshot) {
+      const raw = snapshot?.data?.['logs.tail'];
+      if (Array.isArray(raw)) return raw.map((v) => String(v));
+      if (Array.isArray(raw?.lines)) return raw.lines.map((v) => String(v));
+      if (typeof raw === 'string' && raw.trim()) return raw.split('\n');
+      return [];
+    }
+
+    function methodSuccess(snapshot) {
+      let ok = 0;
+      let total = 0;
+      for (const key of METHOD_KEYS) {
+        total += 1;
+        if (!snapshot?.errors?.[key]) ok += 1;
+      }
+      return { ok, total };
+    }
+
+    function updateBadge(snapshot) {
+      const text = textForConnection(snapshot?.connection?.state);
+      $('connBadgeText').textContent = text;
+      const badge = $('connBadge');
+      const stateName = snapshot?.connection?.state;
+      if (stateName === 'ready' || stateName === 'connected') {
+        badge.style.background = 'rgba(15, 157, 120, 0.24)';
+      } else if (stateName === 'connecting') {
+        badge.style.background = 'rgba(222, 139, 18, 0.24)';
+      } else {
+        badge.style.background = 'rgba(217, 48, 37, 0.24)';
+      }
+    }
+
+    function setKpi(cardId, valueId, subId, value, sub, tone = 'mute') {
+      const card = $(cardId);
+      card.classList.remove('ok', 'warn', 'err', 'mute');
+      card.classList.add(tone);
+      $(valueId).textContent = value;
+      $(subId).textContent = sub;
+    }
+
+    function updateOverview(snapshot) {
+      const nodes = normalizeNodes(snapshot);
+      const channels = normalizeChannelAccounts(snapshot);
+      const crons = normalizeCronJobs(snapshot);
+      const errors = Object.entries(snapshot?.errors || {});
+      const method = methodSuccess(snapshot);
+
+      const connectedNodes = nodes.filter((n) => n?.connected === true).length;
+      const connectedChannels = channels.filter((c) => c?.connected === true).length;
+
+      const connState = snapshot?.connection?.state;
+      const connTone = connState === 'ready' || connState === 'connected'
+        ? 'ok'
+        : connState === 'connecting'
+          ? 'warn'
+          : 'err';
+
+      setKpi('kpiConn', 'kpiConnValue', 'kpiConnSub', textForConnection(connState), `最近握手：${fmtTs(snapshot?.connection?.lastHelloAt)}`, connTone);
+
+      const ratio = method.total > 0 ? Math.round((method.ok / method.total) * 100) : 0;
+      const methodTone = ratio >= 85 ? 'ok' : ratio >= 60 ? 'warn' : 'err';
+      setKpi('kpiMethods', 'kpiMethodsValue', 'kpiMethodsSub', `${ratio}%`, `${method.ok}/${method.total} 方法成功`, methodTone);
+
+      const nodeTone = connectedNodes > 0 ? 'ok' : nodes.length > 0 ? 'warn' : 'err';
+      setKpi('kpiNodes', 'kpiNodesValue', 'kpiNodesSub', `${connectedNodes}/${nodes.length}`, '在线/总节点', nodeTone);
+
+      const channelTone = connectedChannels > 0 ? 'ok' : channels.length > 0 ? 'warn' : 'err';
+      setKpi('kpiChannels', 'kpiChannelsValue', 'kpiChannelsSub', `${connectedChannels}/${channels.length}`, '在线/总账号', channelTone);
+
+      const cronEnabled = crons.filter((j) => j?.enabled !== false).length;
+      const cronTone = cronEnabled > 0 ? 'ok' : crons.length > 0 ? 'warn' : 'mute';
+      setKpi('kpiCron', 'kpiCronValue', 'kpiCronSub', String(crons.length), `启用 ${cronEnabled} 个`, cronTone);
+
+      const errorTone = errors.length === 0 ? 'ok' : errors.length < 3 ? 'warn' : 'err';
+      setKpi('kpiErrors', 'kpiErrorsValue', 'kpiErrorsSub', String(errors.length), errors.length ? '请查看下方错误区' : '系统稳定', errorTone);
+    }
+
+    function renderChannels(snapshot) {
+      const wrap = $('channelsTableWrap');
+      const accounts = normalizeChannelAccounts(snapshot);
+      if (!accounts.length) {
+        wrap.innerHTML = '<div class="empty">当前没有通道账号数据。</div>';
+        return;
+      }
+
+      const rows = accounts.map((acc) => {
+        const statusClass = statusTone(acc.connected, 'warn');
+        const statusText = acc.connected === true ? '已连接' : acc.connected === false ? '未连接' : '未知';
+        const enableClass = statusTone(acc.enabled, 'mute');
+        const runClass = statusTone(acc.running, 'mute');
+        const name = acc.name || acc.accountId || 'default';
+        const error = acc.lastError ? String(acc.lastError) : '-';
+        const inbound = acc.lastInboundAt ? ago(acc.lastInboundAt) : '-';
+        return `
+          <tr>
+            <td>${acc.channel || '-'}</td>
+            <td>${name}</td>
+            <td><span class="pill ${enableClass}">${acc.enabled === false ? '禁用' : '启用'}</span></td>
+            <td><span class="pill ${runClass}">${acc.running === false ? '已停止' : acc.running === true ? '运行中' : '未知'}</span></td>
+            <td><span class="pill ${statusClass}">${statusText}</span></td>
+            <td title="${error}">${error}</td>
+            <td>${inbound}</td>
+          </tr>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>通道</th>
+              <th>账号</th>
+              <th>开关</th>
+              <th>运行</th>
+              <th>连接</th>
+              <th>最近错误</th>
+              <th>最近入站</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    function renderNodes(snapshot) {
+      const wrap = $('nodesTableWrap');
+      const nodes = normalizeNodes(snapshot);
+      if (!nodes.length) {
+        wrap.innerHTML = '<div class="empty">当前没有节点数据。</div>';
+        return;
+      }
+
+      const rows = nodes.map((node) => {
+        const statusClass = statusTone(node.connected, 'warn');
+        const statusText = node.connected === true ? '在线' : node.connected === false ? '离线' : '未知';
+        const name = node.displayName || node.nodeId || '-';
+        const ver = node.version || node.coreVersion || '-';
+        const caps = Array.isArray(node.caps) ? node.caps.length : 0;
+        return `
+          <tr>
+            <td>${name}</td>
+            <td>${node.platform || '-'}</td>
+            <td>${ver}</td>
+            <td><span class="pill ${statusClass}">${statusText}</span></td>
+            <td>${node.remoteIp || '-'}</td>
+            <td>${caps}</td>
+          </tr>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>节点</th>
+              <th>平台</th>
+              <th>版本</th>
+              <th>状态</th>
+              <th>IP</th>
+              <th>能力</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    function renderCron(snapshot) {
+      const wrap = $('cronList');
+      const jobs = normalizeCronJobs(snapshot);
+      if (!jobs.length) {
+        wrap.innerHTML = '<div class="empty">当前没有可识别的任务。</div>';
+        return;
+      }
+
+      wrap.innerHTML = jobs.slice(0, 30).map((job, idx) => {
+        const id = job.id || job.name || `job-${idx + 1}`;
+        const enabled = job.enabled !== false;
+        const nextRun = job.nextRunAt || job.nextAt || job.nextRun || null;
+        const schedule = job.schedule || job.cron || '-';
+        return `
+          <article class="cron-item">
+            <div class="cron-head">
+              <span>${id}</span>
+              <span class="pill ${enabled ? 'ok' : 'mute'}">${enabled ? '启用' : '停用'}</span>
+            </div>
+            <div class="cron-meta">
+              <div>计划：${schedule}</div>
+              <div>下次：${nextRun ? fmtTs(nextRun) : '-'}</div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function renderLogs(snapshot) {
+      const logs = normalizeLogs(snapshot);
+      $('logsBox').textContent = logs.length ? logs.slice(-60).join('\n') : '暂无日志';
+    }
+
+    function renderErrors(snapshot) {
+      const box = $('errorBox');
+      const entries = Object.entries(snapshot?.errors || {});
+      if (!entries.length) {
+        box.className = 'empty';
+        box.textContent = '当前没有错误。';
+        return;
+      }
+      box.className = '';
+      box.innerHTML = entries.map(([key, message]) => {
+        return `<div style="padding:8px 0;border-bottom:1px solid #eef3fb;"><strong>${key}</strong>：${String(message)}</div>`;
+      }).join('');
+    }
+
+    function renderSnapshot(snapshot) {
+      state.snapshot = snapshot;
+      updateBadge(snapshot);
+      $('lastUpdate').textContent = `最近更新：${fmtTs(snapshot?.timestamp)}`;
+      $('gatewayMeta').textContent = `网关地址：${snapshot?.gatewayUrl || '--'}`;
+      $('rawJson').textContent = JSON.stringify(snapshot || {}, null, 2);
+
+      updateOverview(snapshot || {});
+      renderChannels(snapshot || {});
+      renderNodes(snapshot || {});
+      renderCron(snapshot || {});
+      renderLogs(snapshot || {});
+      renderErrors(snapshot || {});
+    }
+
+    function renderConfig(cfg) {
+      state.config = cfg;
+      $('gatewayUrlInput').value = cfg?.gatewayUrl || '';
+      $('forceDeviceAuth').checked = Boolean(cfg?.forceDeviceAuth);
+      const tokenHint = cfg?.hasToken ? '已保存' : '未设置';
+      const pwdHint = cfg?.hasPassword ? '已保存' : '未设置';
+      $('credentialHint').textContent = `令牌：${tokenHint}，密码：${pwdHint}`;
+      $('gatewayTokenInput').value = '';
+      $('gatewayPasswordInput').value = '';
+      $('clearToken').checked = false;
+      $('clearPassword').checked = false;
+    }
+
+    async function fetchSnapshot(showError = true) {
+      try {
+        const res = await fetch(API_SNAPSHOT, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`snapshot 请求失败: HTTP ${res.status}`);
+        const data = await res.json();
+        renderSnapshot(data);
+      } catch (err) {
+        if (showError) {
+          $('lastUpdate').textContent = '最近更新：请求失败';
+          $('errorBox').className = '';
+          $('errorBox').innerHTML = `<div style="color:#d93025;">${String(err.message || err)}</div>`;
+        }
+      }
+    }
+
+    async function fetchConfig() {
+      try {
+        const res = await fetch(API_CONFIG, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`config 请求失败: HTTP ${res.status}`);
+        const cfg = await res.json();
+        renderConfig(cfg);
+      } catch (err) {
+        $('saveStatus').textContent = '配置读取失败';
+        $('saveStatus').className = 'status-note err';
+      }
+    }
+
+    async function saveConfig() {
+      const btn = $('saveConfigBtn');
+      const status = $('saveStatus');
+      btn.disabled = true;
+      status.textContent = '保存中...';
+      status.className = 'status-note';
+
+      const tokenInput = $('gatewayTokenInput').value.trim();
+      const pwdInput = $('gatewayPasswordInput').value;
+      const payload = {
+        gatewayUrl: $('gatewayUrlInput').value.trim(),
+        forceDeviceAuth: $('forceDeviceAuth').checked,
+      };
+
+      if (tokenInput || $('clearToken').checked) {
+        payload.gatewayToken = $('clearToken').checked ? '' : tokenInput;
+      }
+
+      if (pwdInput || $('clearPassword').checked) {
+        payload.gatewayPassword = $('clearPassword').checked ? '' : pwdInput;
+      }
+
+      try {
+        const res = await fetch(API_CONFIG, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || `保存失败: HTTP ${res.status}`);
+
+        renderConfig(data);
+        status.textContent = '已保存，正在重连...';
+        status.className = 'status-note ok';
+        await fetchSnapshot(false);
+      } catch (err) {
+        status.textContent = String(err.message || err);
+        status.className = 'status-note err';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function applyAutoRefresh() {
+      if (state.timer) {
+        clearInterval(state.timer);
+        state.timer = null;
+      }
+      if (!state.autoRefresh) return;
+      state.timer = setInterval(() => {
+        fetchSnapshot(false);
+      }, state.refreshMs);
+    }
+
+    function bindEvents() {
+      $('refreshNow').addEventListener('click', () => fetchSnapshot());
+
+      $('refreshInterval').addEventListener('change', (event) => {
+        const next = Number(event.target.value);
+        if (!Number.isFinite(next) || next < 1000) return;
+        state.refreshMs = next;
+        applyAutoRefresh();
+      });
+
+      $('toggleAuto').addEventListener('click', () => {
+        state.autoRefresh = !state.autoRefresh;
+        $('toggleAuto').textContent = `自动刷新：${state.autoRefresh ? '开' : '关'}`;
+        applyAutoRefresh();
+      });
+
+      $('saveConfigBtn').addEventListener('click', saveConfig);
+      $('reloadConfigBtn').addEventListener('click', fetchConfig);
+    }
+
+    async function init() {
+      bindEvents();
+      await fetchConfig();
+      await fetchSnapshot();
+      applyAutoRefresh();
+    }
+
+    init();
+  </script>
+</body>
+</html>
